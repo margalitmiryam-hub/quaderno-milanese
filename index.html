@@ -140,6 +140,10 @@
               <svg class="w-3.5 h-3.5 text-[var(--primary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
               <span>Frasi IT</span>
             </button>
+            <button id="btn-bug-drawer" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] transition cursor-pointer" title="Report a Bug with Screenshot">
+              <svg class="w-3.5 h-3.5 text-[var(--accent-coral)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 2l1.88 1.88M14.12 3.88L16 2M9 7.13v-1a3.003 3.003 0 1 1 6 0v1"/><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6"/><path d="M12 20v-9M6.53 9C4.6 8.8 3 7.1 3 5M6 13H2M3 21c0-2.1 1.7-3.9 3.8-4M20.97 5c0 2.1-1.6 3.8-3.5 4M22 13h-4M17.2 17c2.1.1 3.8 1.9 3.8 4"/></svg>
+              <span>File Bug</span>
+            </button>
             <button id="btn-install-app" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer shadow-xs" title="Install as Offline App">
               <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
               <span>Install App</span>
@@ -685,8 +689,350 @@
       });
     }
 
+    const BUG_REPO = 'margalitmiryam-hub/quaderno-milanese';
+    const BUG_TOKEN_KEY = 'quaderno_milanese_gh_token_v1';
+    const BUG_DRAFTS_KEY = 'quaderno_milanese_bug_drafts_v1';
+
+    function escapeHtml(str) {
+      return String(str ?? '').replace(/[&<>"']/g, (ch) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+      }[ch]));
+    }
+
+    function loadBugDrafts() {
+      try { return JSON.parse(localStorage.getItem(BUG_DRAFTS_KEY) || '[]'); } catch { return []; }
+    }
+    function saveBugDrafts(list) {
+      try { localStorage.setItem(BUG_DRAFTS_KEY, JSON.stringify(list.slice(0, 10))); } catch {}
+    }
+
+    function compressScreenshotFile(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Could not read image file'));
+        reader.onload = () => {
+          const img = new Image();
+          img.onerror = () => reject(new Error('Invalid image file'));
+          img.onload = () => {
+            const maxDim = 1280;
+            const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+            const w = Math.max(1, Math.round(img.width * scale));
+            const h = Math.max(1, Math.round(img.height * scale));
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(img, 0, 0, w, h);
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+            const kb = Math.round((dataUrl.length * 3) / 4 / 1024);
+            resolve({ dataUrl, base64: dataUrl.split(',')[1], width: w, height: h, kb });
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function collectBugContext() {
+      return {
+        tab: state.tab,
+        theme: document.documentElement.getAttribute('data-theme') || 'light',
+        font: document.documentElement.getAttribute('data-font') || 'rounded',
+        viewport: `${window.innerWidth}x${window.innerHeight}`,
+        standalone: window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true,
+        online: navigator.onLine,
+        url: location.href,
+        timestamp: new Date().toISOString(),
+        userAgent: navigator.userAgent,
+      };
+    }
+
+    function formatBugBody(promptText, ctx, imageMarkdown) {
+      return [
+        '### Bug Report / Requested Fix',
+        promptText.trim() || '_No description provided._',
+        '',
+        ...(imageMarkdown ? ['### Screenshot', imageMarkdown, ''] : []),
+        '### Auto-Captured Context',
+        `- **Active Tab:** \`${ctx.tab}\``,
+        `- **Theme / Font:** \`${ctx.theme}\` / \`${ctx.font}\``,
+        `- **Viewport:** \`${ctx.viewport}\` (${ctx.standalone ? 'Installed PWA' : 'Browser'})`,
+        `- **Network:** ${ctx.online ? 'Online' : 'Offline'}`,
+        `- **Time (UTC):** \`${ctx.timestamp}\``,
+        `- **User Agent:** \`${ctx.userAgent}\``,
+      ].join('\n');
+    }
+
+    function openBugDrawer(prefill = null) {
+      let savedToken = '';
+      try { savedToken = localStorage.getItem(BUG_TOKEN_KEY) || ''; } catch {}
+      const drafts = loadBugDrafts();
+      const ctx = collectBugContext();
+      let screenshot = prefill && prefill.screenshot ? prefill.screenshot : null;
+
+      const html = `
+        <div class="space-y-4">
+          <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+            Describe a bug or change and attach a screenshot. Reports go to GitHub Issues on <span class="font-mono">${BUG_REPO}</span> so they can be inspected and fixed directly.
+          </p>
+
+          <div class="space-y-1.5">
+            <label for="bug-title" class="block text-xs font-semibold">Short Title <span class="font-normal text-[var(--muted-foreground)]">(optional)</span></label>
+            <input id="bug-title" type="text" maxlength="120" value="${escapeHtml((prefill && prefill.title) || '')}" placeholder="e.g. Weather card overlaps on mobile" class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-[var(--content)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]" />
+          </div>
+
+          <div class="space-y-1.5">
+            <label for="bug-prompt" class="block text-xs font-semibold">What went wrong or what should be fixed?</label>
+            <textarea id="bug-prompt" rows="4" placeholder="Describe the bug, steps to reproduce, or the exact fix you want..." class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-[var(--content)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)] resize-y">${escapeHtml((prefill && prefill.prompt) || '')}</textarea>
+          </div>
+
+          <div class="space-y-2">
+            <label class="block text-xs font-semibold">Screenshot <span class="font-normal text-[var(--muted-foreground)]">(optional, auto-compressed)</span></label>
+            <label for="bug-screenshot-input" class="flex flex-col items-center justify-center gap-1.5 p-4 rounded-2xl border-2 border-dashed border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] transition cursor-pointer text-center">
+              <svg class="w-5 h-5 text-[var(--primary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+              <span class="text-xs font-semibold">Tap to upload or take a screenshot</span>
+              <span class="text-[11px] text-[var(--muted-foreground)]">PNG, JPG, WebP · resized for fast upload</span>
+              <input id="bug-screenshot-input" type="file" accept="image/*" class="hidden" />
+            </label>
+            <div id="bug-screenshot-preview" class="${screenshot ? '' : 'hidden'} p-2.5 rounded-2xl border border-[var(--border)] bg-[var(--content)] space-y-2">
+              <img id="bug-preview-img" src="${screenshot ? screenshot.dataUrl : ''}" alt="Bug screenshot preview" class="w-full max-h-48 object-contain rounded-xl bg-black/5" />
+              <div class="flex items-center justify-between text-[11px] text-[var(--muted-foreground)]">
+                <span id="bug-preview-meta">${screenshot ? `${screenshot.width}×${screenshot.height} · ~${screenshot.kb} KB` : ''}</span>
+                <button id="bug-remove-img" type="button" class="text-[var(--error)] font-semibold hover:underline cursor-pointer">Remove</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap gap-1.5 text-[11px] text-[var(--muted-foreground)]">
+            <span class="px-2 py-0.5 rounded-full bg-[var(--content)] border border-[var(--border)]">Tab: ${escapeHtml(ctx.tab)}</span>
+            <span class="px-2 py-0.5 rounded-full bg-[var(--content)] border border-[var(--border)]">${escapeHtml(ctx.viewport)}</span>
+            <span class="px-2 py-0.5 rounded-full bg-[var(--content)] border border-[var(--border)]">${ctx.standalone ? 'Installed PWA' : 'Browser'}</span>
+            <span class="px-2 py-0.5 rounded-full bg-[var(--content)] border border-[var(--border)]">${ctx.online ? 'Online' : 'Offline'}</span>
+          </div>
+
+          <div id="bug-status" class="hidden p-3 rounded-2xl text-xs border border-[var(--border)] bg-[var(--content)]"></div>
+
+          <div class="flex flex-col gap-2 pt-1">
+            ${savedToken ? `
+              <button id="btn-bug-submit-api" type="button" class="w-full py-2.5 px-4 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer shadow-xs">
+                Submit Bug &amp; Screenshot to GitHub
+              </button>
+            ` : ''}
+            <button id="btn-bug-open-gh" type="button" class="w-full py-2.5 px-4 rounded-xl text-xs font-bold ${savedToken ? 'border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] hover:border-[var(--primary)]' : 'bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90'} transition cursor-pointer">
+              Open Pre-filled GitHub Issue
+            </button>
+            <button id="btn-bug-save-draft" type="button" class="w-full py-2 px-4 rounded-xl text-xs font-semibold border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] transition cursor-pointer">
+              Save Offline Draft (${drafts.length} saved)
+            </button>
+          </div>
+
+          <details class="rounded-2xl border border-[var(--border)] bg-[var(--content)] p-3 text-xs">
+            <summary class="font-semibold cursor-pointer select-none flex items-center justify-between">
+              <span>1-Click Direct Upload Setup ${savedToken ? '(Connected ✓)' : '(Optional)'}</span>
+            </summary>
+            <div class="mt-2.5 space-y-2 text-[var(--muted-foreground)] leading-relaxed">
+              <p>Paste a fine-grained GitHub token for <span class="font-mono">${BUG_REPO}</span> with <strong>Issues (Read &amp; Write)</strong> and <strong>Contents (Read &amp; Write)</strong> to upload screenshots and file issues in one tap. Stored only on this device.</p>
+              <div class="flex gap-2">
+                <input id="bug-gh-token" type="password" value="${escapeHtml(savedToken)}" placeholder="github_pat_..." class="flex-1 min-w-0 px-3 py-2 rounded-xl text-xs font-mono bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)]" />
+                <button id="btn-bug-save-token" type="button" class="px-3 py-2 rounded-xl text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer shrink-0">Save</button>
+              </div>
+              <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer" class="inline-block text-[var(--primary)] font-semibold hover:underline">Create fine-grained token on GitHub →</a>
+            </div>
+          </details>
+
+          ${drafts.length ? `
+            <div class="space-y-2 pt-2 border-t border-[var(--border)]">
+              <div class="text-xs font-semibold">Saved Offline Drafts</div>
+              <div class="space-y-2">
+                ${drafts.map((d, i) => `
+                  <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[var(--content)] border border-[var(--border)] text-xs">
+                    <div class="min-w-0">
+                      <div class="font-semibold truncate">${escapeHtml(d.title || 'Untitled bug')}</div>
+                      <div class="text-[11px] text-[var(--muted-foreground)]">${d.screenshot ? '📷 Screenshot · ' : ''}${escapeHtml((d.savedAt || '').slice(0, 16).replace('T', ' '))}</div>
+                    </div>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                      <button type="button" data-load-draft="${i}" class="px-2.5 py-1 rounded-lg bg-[var(--card)] border border-[var(--border)] font-semibold hover:border-[var(--primary)] cursor-pointer">Load</button>
+                      <button type="button" data-del-draft="${i}" class="px-2 py-1 rounded-lg text-[var(--error)] hover:underline cursor-pointer">✕</button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
+        </div>
+      `;
+
+      openModal('File a Bug Report', html, (body) => {
+        const titleEl = body.querySelector('#bug-title');
+        const promptEl = body.querySelector('#bug-prompt');
+        const fileEl = body.querySelector('#bug-screenshot-input');
+        const previewBox = body.querySelector('#bug-screenshot-preview');
+        const previewImg = body.querySelector('#bug-preview-img');
+        const previewMeta = body.querySelector('#bug-preview-meta');
+        const removeImgBtn = body.querySelector('#bug-remove-img');
+        const statusBox = body.querySelector('#bug-status');
+
+        function setStatus(msg, isError = false) {
+          statusBox.classList.remove('hidden');
+          statusBox.innerHTML = msg;
+          statusBox.style.borderColor = isError ? 'var(--error)' : 'var(--primary)';
+        }
+
+        fileEl.onchange = async () => {
+          const f = fileEl.files && fileEl.files[0];
+          if (!f) return;
+          try {
+            screenshot = await compressScreenshotFile(f);
+            previewImg.src = screenshot.dataUrl;
+            previewMeta.textContent = `${screenshot.width}×${screenshot.height} · ~${screenshot.kb} KB`;
+            previewBox.classList.remove('hidden');
+            toast('Screenshot attached');
+          } catch (err) {
+            toast(err.message || 'Could not process image');
+          }
+        };
+
+        removeImgBtn.onclick = () => {
+          screenshot = null;
+          fileEl.value = '';
+          previewImg.src = '';
+          previewBox.classList.add('hidden');
+        };
+
+        body.querySelector('#btn-bug-save-token').onclick = () => {
+          const val = body.querySelector('#bug-gh-token').value.trim();
+          try {
+            if (val) localStorage.setItem(BUG_TOKEN_KEY, val);
+            else localStorage.removeItem(BUG_TOKEN_KEY);
+          } catch {}
+          toast(val ? 'GitHub token saved on this device' : 'GitHub token cleared');
+          openBugDrawer({ title: titleEl.value, prompt: promptEl.value, screenshot });
+        };
+
+        body.querySelector('#btn-bug-save-draft').onclick = () => {
+          const promptVal = promptEl.value.trim();
+          const titleVal = titleEl.value.trim() || (promptVal.split('\n')[0] || '').slice(0, 60) || `Bug on ${ctx.tab} tab`;
+          if (!promptVal && !screenshot) {
+            toast('Add a description or screenshot first');
+            return;
+          }
+          const list = loadBugDrafts();
+          list.unshift({ title: titleVal, prompt: promptVal, screenshot, savedAt: new Date().toISOString() });
+          saveBugDrafts(list);
+          toast('Saved offline draft');
+          openBugDrawer();
+        };
+
+        body.querySelector('#btn-bug-open-gh').onclick = () => {
+          const promptVal = promptEl.value.trim();
+          const titleVal = titleEl.value.trim() || (promptVal.split('\n')[0] || '').slice(0, 60) || `Bug on ${ctx.tab} tab`;
+          if (!promptVal && !screenshot) {
+            toast('Describe the bug or attach a screenshot first');
+            return;
+          }
+          const note = screenshot ? '_Attach the downloaded screenshot image below before submitting._' : '';
+          const issueBody = formatBugBody(promptVal, ctx, note);
+          if (screenshot) {
+            const a = document.createElement('a');
+            a.href = screenshot.dataUrl;
+            a.download = `bug-${Date.now()}.jpg`;
+            a.click();
+          }
+          const url = `https://github.com/${BUG_REPO}/issues/new?labels=bug&title=${encodeURIComponent(titleVal)}&body=${encodeURIComponent(issueBody)}`;
+          window.open(url, '_blank', 'noopener,noreferrer');
+          toast(screenshot ? 'Screenshot downloaded — attach it in GitHub Issue' : 'Opened GitHub Issue');
+        };
+
+        const apiBtn = body.querySelector('#btn-bug-submit-api');
+        if (apiBtn) {
+          apiBtn.onclick = async () => {
+            const promptVal = promptEl.value.trim();
+            const titleVal = titleEl.value.trim() || (promptVal.split('\n')[0] || '').slice(0, 60) || `Bug on ${ctx.tab} tab`;
+            if (!promptVal && !screenshot) {
+              toast('Describe the bug or attach a screenshot first');
+              return;
+            }
+            if (!navigator.onLine) {
+              setStatus('You are offline. Tap <strong>Save Offline Draft</strong> and submit once back online.', true);
+              return;
+            }
+            apiBtn.disabled = true;
+            apiBtn.textContent = 'Uploading to GitHub…';
+            try {
+              const headers = {
+                Authorization: `Bearer ${savedToken}`,
+                Accept: 'application/vnd.github+json',
+                'Content-Type': 'application/json',
+              };
+              let imgMd = '';
+              if (screenshot) {
+                const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+                const path = `bug-reports/bug-${stamp}.jpg`;
+                const putRes = await fetch(`https://api.github.com/repos/${BUG_REPO}/contents/${path}`, {
+                  method: 'PUT',
+                  headers,
+                  body: JSON.stringify({
+                    message: `Add bug report screenshot (${path})`,
+                    content: screenshot.base64,
+                  }),
+                });
+                if (!putRes.ok) {
+                  const errData = await putRes.json().catch(() => ({}));
+                  throw new Error(errData.message || `Screenshot upload failed (${putRes.status})`);
+                }
+                const putJson = await putRes.json();
+                const rawUrl = (putJson.content && putJson.content.download_url) || `https://raw.githubusercontent.com/${BUG_REPO}/main/${path}`;
+                imgMd = `![Bug Screenshot](${rawUrl})\n\n_File path in repo:_ \`${path}\``;
+              }
+
+              const issueBody = formatBugBody(promptVal, ctx, imgMd);
+              const issueRes = await fetch(`https://api.github.com/repos/${BUG_REPO}/issues`, {
+                method: 'POST',
+                headers,
+                body: JSON.stringify({ title: titleVal, body: issueBody, labels: ['bug'] }),
+              });
+              if (!issueRes.ok) {
+                const errData = await issueRes.json().catch(() => ({}));
+                throw new Error(errData.message || `Issue creation failed (${issueRes.status})`);
+              }
+              const issue = await issueRes.json();
+              setStatus(`<strong>Bug #${issue.number} filed!</strong> <a href="${issue.html_url}" target="_blank" rel="noopener noreferrer" class="underline text-[var(--primary)] font-semibold">View on GitHub →</a>`);
+              toast(`Bug #${issue.number} filed on GitHub!`);
+              titleEl.value = '';
+              promptEl.value = '';
+              removeImgBtn.click();
+            } catch (err) {
+              setStatus(`<strong>Upload failed:</strong> ${escapeHtml(err.message || 'Check your token permissions')}`, true);
+            } finally {
+              apiBtn.disabled = false;
+              apiBtn.textContent = 'Submit Bug & Screenshot to GitHub';
+            }
+          };
+        }
+
+        body.querySelectorAll('[data-load-draft]').forEach((b) => {
+          b.onclick = () => {
+            const idx = Number(b.dataset.loadDraft);
+            const d = loadBugDrafts()[idx];
+            if (d) openBugDrawer(d);
+          };
+        });
+        body.querySelectorAll('[data-del-draft]').forEach((b) => {
+          b.onclick = () => {
+            const list = loadBugDrafts();
+            list.splice(Number(b.dataset.delDraft), 1);
+            saveBugDrafts(list);
+            openBugDrawer({ title: titleEl.value, prompt: promptEl.value, screenshot });
+          };
+        });
+      });
+    }
+
     document.getElementById('btn-fx-drawer').onclick = openFxDrawer;
     document.getElementById('btn-phrases-drawer').onclick = openPhrasesDrawer;
+    document.getElementById('btn-bug-drawer').onclick = () => openBugDrawer();
     document.getElementById('btn-sos-drawer').onclick = openSosDrawer;
 
     function scorePlace(p) {
