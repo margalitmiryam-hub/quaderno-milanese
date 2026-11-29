@@ -168,7 +168,7 @@
   </div>
 
   <!-- Always-Visible Floating Navigation Dock -->
-  <nav id="bottom-dock" aria-label="Quick Navigation" class="fixed bottom-3 left-1/2 -translate-x-1/2 z-40 max-w-[calc(100vw-24px)] bg-[var(--card)]/95 backdrop-blur-md border border-[var(--border)] rounded-full px-2 py-1.5 shadow-xl flex items-center gap-1"></nav>
+  <nav id="bottom-dock" aria-label="Quick Navigation" class="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-40 w-[calc(100vw-20px)] sm:w-auto max-w-[calc(100vw-20px)] bg-[var(--card)]/95 backdrop-blur-md border border-[var(--border)] rounded-2xl sm:rounded-full px-1.5 sm:px-2 py-1.5 shadow-xl grid grid-cols-5 sm:flex items-center gap-0.5 sm:gap-1"></nav>
 
   <!-- Shared Modal / Drawer -->
   <div id="modal-backdrop" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-black/60 backdrop-blur-[2px] p-0 sm:p-4">
@@ -1921,8 +1921,8 @@
       // Always-visible floating bottom dock
       const dock = document.getElementById('bottom-dock');
       dock.innerHTML = tabs.map(([id, _label, short, icon]) => `
-        <button type="button" data-dock-tab="${id}" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-full text-xs font-semibold cursor-pointer transition whitespace-nowrap ${state.tab === id ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-xs' : 'text-[var(--foreground)] hover:bg-[var(--content)]'}">
-          ${icon}<span>${short}</span>
+        <button type="button" data-dock-tab="${id}" class="flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-1 sm:px-3 py-1.5 sm:py-2 rounded-xl sm:rounded-full text-[11px] sm:text-xs font-semibold leading-tight min-w-0 cursor-pointer transition whitespace-nowrap ${state.tab === id ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-xs' : 'text-[var(--foreground)] hover:bg-[var(--content)]'}">
+          ${icon}<span class="truncate max-w-full">${short}</span>
         </button>
       `).join('');
       dock.querySelectorAll('[data-dock-tab]').forEach((b) => {

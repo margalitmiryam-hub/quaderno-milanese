@@ -1,4 +1,4 @@
-const CACHE_NAME = 'quaderno-milanese-v3';
+const CACHE_NAME = 'quaderno-milanese-v4';
 
 const APP_SHELL = [
   './',
