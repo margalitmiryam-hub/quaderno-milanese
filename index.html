@@ -774,26 +774,30 @@
 
       const html = `
         <div class="space-y-4">
-          <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
-            Describe a bug or change and attach a screenshot. Reports go to GitHub Issues on <span class="font-mono">${BUG_REPO}</span> so they can be inspected and fixed directly.
-          </p>
-
-          <div class="space-y-1.5">
-            <label for="bug-title" class="block text-xs font-semibold">Short Title <span class="font-normal text-[var(--muted-foreground)]">(optional)</span></label>
-            <input id="bug-title" type="text" maxlength="120" value="${escapeHtml((prefill && prefill.title) || '')}" placeholder="e.g. Weather card overlaps on mobile" class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-[var(--content)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]" />
-          </div>
-
-          <div class="space-y-1.5">
-            <label for="bug-prompt" class="block text-xs font-semibold">What went wrong or what should be fixed?</label>
-            <textarea id="bug-prompt" rows="4" placeholder="Describe the bug, steps to reproduce, or the exact fix you want..." class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-[var(--content)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)] resize-y">${escapeHtml((prefill && prefill.prompt) || '')}</textarea>
-          </div>
+          ${!savedToken ? `
+            <div class="p-3.5 rounded-2xl border border-[var(--primary)]/40 bg-[var(--content)] space-y-2.5 text-xs">
+              <div class="font-bold text-[var(--foreground)] flex items-center justify-between">
+                <span>One-Time Connect (1 min)</span>
+                <span class="text-[11px] font-semibold text-[var(--primary)]">No GitHub popups after</span>
+              </div>
+              <ol class="space-y-1 list-decimal list-inside text-[var(--muted-foreground)] leading-relaxed">
+                <li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer" class="text-[var(--primary)] font-semibold underline">Create a fine-grained token on GitHub →</a></li>
+                <li>Pick repo <span class="font-mono text-[var(--foreground)]">quaderno-milanese</span> → allow <strong>Issues</strong> &amp; <strong>Contents</strong> (Read &amp; write).</li>
+                <li>Paste it below — stored only on this phone:</li>
+              </ol>
+              <div class="flex gap-2">
+                <input id="bug-gh-token" type="password" value="" placeholder="github_pat_..." class="flex-1 min-w-0 px-3 py-2 rounded-xl text-xs font-mono bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)]" />
+                <button id="btn-bug-save-token" type="button" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer shrink-0">Connect</button>
+              </div>
+            </div>
+          ` : ''}
 
           <div class="space-y-2">
-            <label class="block text-xs font-semibold">Screenshot <span class="font-normal text-[var(--muted-foreground)]">(optional, auto-compressed)</span></label>
+            <label class="block text-xs font-semibold">Screenshot <span class="font-normal text-[var(--muted-foreground)]">(optional)</span></label>
             <label for="bug-screenshot-input" class="flex flex-col items-center justify-center gap-1.5 p-4 rounded-2xl border-2 border-dashed border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] transition cursor-pointer text-center">
               <svg class="w-5 h-5 text-[var(--primary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
-              <span class="text-xs font-semibold">Tap to upload or take a screenshot</span>
-              <span class="text-[11px] text-[var(--muted-foreground)]">PNG, JPG, WebP · resized for fast upload</span>
+              <span class="text-xs font-semibold">Tap to upload a screenshot</span>
+              <span class="text-[11px] text-[var(--muted-foreground)]">Auto-compressed for fast mobile upload</span>
               <input id="bug-screenshot-input" type="file" accept="image/*" class="hidden" />
             </label>
             <div id="bug-screenshot-preview" class="${screenshot ? '' : 'hidden'} p-2.5 rounded-2xl border border-[var(--border)] bg-[var(--content)] space-y-2">
@@ -805,42 +809,57 @@
             </div>
           </div>
 
+          <div class="space-y-1.5">
+            <label for="bug-prompt" class="block text-xs font-semibold">What went wrong or what should be fixed?</label>
+            <textarea id="bug-prompt" rows="3" placeholder="Describe the bug or the fix you want..." class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-[var(--content)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)] resize-y">${escapeHtml((prefill && prefill.prompt) || '')}</textarea>
+          </div>
+
+          <div class="space-y-1.5">
+            <label for="bug-title" class="block text-xs font-semibold">Short Title <span class="font-normal text-[var(--muted-foreground)]">(optional)</span></label>
+            <input id="bug-title" type="text" maxlength="120" value="${escapeHtml((prefill && prefill.title) || '')}" placeholder="e.g. Bottom bar overlaps on phone" class="w-full px-3.5 py-2 rounded-xl text-sm bg-[var(--content)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]" />
+          </div>
+
           <div class="flex flex-wrap gap-1.5 text-[11px] text-[var(--muted-foreground)]">
             <span class="px-2 py-0.5 rounded-full bg-[var(--content)] border border-[var(--border)]">Tab: ${escapeHtml(ctx.tab)}</span>
             <span class="px-2 py-0.5 rounded-full bg-[var(--content)] border border-[var(--border)]">${escapeHtml(ctx.viewport)}</span>
-            <span class="px-2 py-0.5 rounded-full bg-[var(--content)] border border-[var(--border)]">${ctx.standalone ? 'Installed PWA' : 'Browser'}</span>
             <span class="px-2 py-0.5 rounded-full bg-[var(--content)] border border-[var(--border)]">${ctx.online ? 'Online' : 'Offline'}</span>
           </div>
 
-          <div id="bug-status" class="hidden p-3 rounded-2xl text-xs border border-[var(--border)] bg-[var(--content)]"></div>
+          <div id="bug-status" class="hidden p-3 rounded-2xl text-xs border border-[var(--border)] bg-[var(--content)] leading-relaxed"></div>
 
           <div class="flex flex-col gap-2 pt-1">
             ${savedToken ? `
-              <button id="btn-bug-submit-api" type="button" class="w-full py-2.5 px-4 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer shadow-xs">
-                Submit Bug &amp; Screenshot to GitHub
+              <button id="btn-bug-submit-api" type="button" class="w-full py-3 px-4 rounded-xl text-sm font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer shadow-xs">
+                Send Bug Report
               </button>
-            ` : ''}
-            <button id="btn-bug-open-gh" type="button" class="w-full py-2.5 px-4 rounded-xl text-xs font-bold ${savedToken ? 'border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] hover:border-[var(--primary)]' : 'bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90'} transition cursor-pointer">
-              Open Pre-filled GitHub Issue
-            </button>
-            <button id="btn-bug-save-draft" type="button" class="w-full py-2 px-4 rounded-xl text-xs font-semibold border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] transition cursor-pointer">
-              Save Offline Draft (${drafts.length} saved)
-            </button>
+              <button id="btn-bug-save-draft" type="button" class="w-full py-2 px-4 rounded-xl text-xs font-semibold border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] transition cursor-pointer">
+                Save Offline Draft ${drafts.length ? `(${drafts.length} saved)` : ''}
+              </button>
+            ` : `
+              <button id="btn-bug-open-gh" type="button" class="w-full py-2.5 px-4 rounded-xl text-xs font-bold border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] hover:border-[var(--primary)] transition cursor-pointer">
+                Or open manually in GitHub Issues
+              </button>
+              <button id="btn-bug-save-draft" type="button" class="w-full py-2 px-4 rounded-xl text-xs font-semibold border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] transition cursor-pointer">
+                Save Offline Draft ${drafts.length ? `(${drafts.length} saved)` : ''}
+              </button>
+            `}
           </div>
 
-          <details class="rounded-2xl border border-[var(--border)] bg-[var(--content)] p-3 text-xs">
-            <summary class="font-semibold cursor-pointer select-none flex items-center justify-between">
-              <span>1-Click Direct Upload Setup ${savedToken ? '(Connected ✓)' : '(Optional)'}</span>
-            </summary>
-            <div class="mt-2.5 space-y-2 text-[var(--muted-foreground)] leading-relaxed">
-              <p>Paste a fine-grained GitHub token for <span class="font-mono">${BUG_REPO}</span> with <strong>Issues (Read &amp; Write)</strong> and <strong>Contents (Read &amp; Write)</strong> to upload screenshots and file issues in one tap. Stored only on this device.</p>
-              <div class="flex gap-2">
-                <input id="bug-gh-token" type="password" value="${escapeHtml(savedToken)}" placeholder="github_pat_..." class="flex-1 min-w-0 px-3 py-2 rounded-xl text-xs font-mono bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)]" />
-                <button id="btn-bug-save-token" type="button" class="px-3 py-2 rounded-xl text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer shrink-0">Save</button>
+          ${savedToken ? `
+            <details class="text-xs text-[var(--muted-foreground)] pt-1">
+              <summary class="cursor-pointer select-none flex items-center justify-between hover:text-[var(--foreground)]">
+                <span>Connected to GitHub ✓ · Auto-fix enabled</span>
+                <span class="underline">Token settings</span>
+              </summary>
+              <div class="mt-2.5 p-3 rounded-2xl border border-[var(--border)] bg-[var(--content)] space-y-2">
+                <div class="flex gap-2">
+                  <input id="bug-gh-token" type="password" value="${escapeHtml(savedToken)}" placeholder="github_pat_..." class="flex-1 min-w-0 px-3 py-2 rounded-xl text-xs font-mono bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)]" />
+                  <button id="btn-bug-save-token" type="button" class="px-3 py-2 rounded-xl text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer shrink-0">Update</button>
+                </div>
+                <button id="btn-bug-open-gh" type="button" class="text-[11px] underline hover:text-[var(--foreground)] cursor-pointer">Open manually in GitHub Issues instead</button>
               </div>
-              <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer" class="inline-block text-[var(--primary)] font-semibold hover:underline">Create fine-grained token on GitHub →</a>
-            </div>
-          </details>
+            </details>
+          ` : ''}
 
           ${drafts.length ? `
             <div class="space-y-2 pt-2 border-t border-[var(--border)]">
@@ -998,8 +1017,8 @@
                 throw new Error(errData.message || `Issue creation failed (${issueRes.status})`);
               }
               const issue = await issueRes.json();
-              setStatus(`<strong>Bug #${issue.number} filed!</strong> <a href="${issue.html_url}" target="_blank" rel="noopener noreferrer" class="underline text-[var(--primary)] font-semibold">View on GitHub →</a>`);
-              toast(`Bug #${issue.number} filed on GitHub!`);
+              setStatus(`<strong>Bug #${issue.number} sent!</strong> Auto-fix is running on GitHub and will open a Pull Request shortly. <a href="${issue.html_url}" target="_blank" rel="noopener noreferrer" class="underline text-[var(--primary)] font-semibold">View Issue →</a>`);
+              toast(`Bug #${issue.number} sent!`);
               titleEl.value = '';
               promptEl.value = '';
               removeImgBtn.click();
@@ -1007,7 +1026,7 @@
               setStatus(`<strong>Upload failed:</strong> ${escapeHtml(err.message || 'Check your token permissions')}`, true);
             } finally {
               apiBtn.disabled = false;
-              apiBtn.textContent = 'Submit Bug & Screenshot to GitHub';
+              apiBtn.textContent = 'Send Bug Report';
             }
           };
         }

@@ -1,0 +1,56 @@
+name: Auto-Fix Bug Issue
+
+on:
+  issues:
+    types: [opened, labeled]
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+jobs:
+  autofix:
+    if: contains(github.event.issue.labels.*.name, 'bug')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run Gemini auto-fix analyzer
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+        run: python3 .github/scripts/auto_fix_bug.py
+
+      - name: Open Pull Request or post triage comment
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+        run: |
+          STATUS=$(jq -r '.status' /tmp/autofix_result.json)
+          SUMMARY=$(jq -r '.summary' /tmp/autofix_result.json)
+
+          if [ "$STATUS" = "fixed" ] && [ -n "$(git status --porcelain)" ]; then
+            BRANCH="autofix/issue-${ISSUE_NUMBER}-$(date +%s)"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git checkout -b "$BRANCH"
+            git add index.html sw.js
+            git commit -m "Auto-fix #${ISSUE_NUMBER}: ${ISSUE_TITLE}"
+            git push origin "$BRANCH"
+
+            PR_URL=$(gh pr create \
+              --title "Auto-fix #${ISSUE_NUMBER}: ${ISSUE_TITLE}" \
+              --body "$(printf 'Automated fix generated for #%s.\n\n### Summary\n%s\n\nCloses #%s' "$ISSUE_NUMBER" "$SUMMARY" "$ISSUE_NUMBER")" \
+              --base main \
+              --head "$BRANCH")
+
+            gh issue comment "$ISSUE_NUMBER" --body "$(printf '🤖 **Auto-fix PR ready!**\n\n%s\n\n👉 Review & merge here: %s' "$SUMMARY" "$PR_URL")"
+          else
+            gh issue comment "$ISSUE_NUMBER" --body "$(printf '🤖 **Auto-fix status (`%s`)**\n\n%s' "$STATUS" "$SUMMARY")"
+          fi
