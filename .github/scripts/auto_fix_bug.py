@@ -126,7 +126,7 @@ def discover_models(api_key: str) -> list[str]:
         if fb not in candidates:
             candidates.append(fb)
 
-    return candidates[:5]
+    return candidates[:3]
 
 
 def call_gemini(api_key: str, title: str, body: str, html_stripped: str, images: list[dict]) -> tuple[dict, str]:
@@ -178,7 +178,7 @@ def call_gemini(api_key: str, title: str, body: str, html_stripped: str, images:
             method="POST",
         )
         try:
-            with urllib.request.urlopen(req, timeout=120) as resp:
+            with urllib.request.urlopen(req, timeout=45) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             text = data["candidates"][0]["content"]["parts"][0]["text"]
             return json.loads(text), model
