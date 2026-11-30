@@ -16,14 +16,26 @@
   <link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=JetBrains+Mono:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Heebo:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="./i18n-he.js"></script>
   <style>
     .tab-strip::-webkit-scrollbar { display: none; }
     .tab-strip { -ms-overflow-style: none; scrollbar-width: none; }
     html {
       --font-display: 'Inter', 'Segoe UI Variable Display', 'SF Pro Display', -apple-system, BlinkMacSystemFont, sans-serif;
       --font-body: 'Inter', 'Segoe UI Variable Text', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    html[lang="he"] {
+      --font-display: 'Heebo', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-body: 'Heebo', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    html[dir="rtl"] .font-mono {
+      direction: ltr;
+      unicode-bidi: isolate;
+    }
+    html[dir="rtl"] #btn-brand-home {
+      text-align: right;
     }
     body {
       font-family: var(--font-body);
@@ -116,6 +128,9 @@
 
           <!-- Quick Utility Actions -->
           <div class="flex flex-wrap items-center gap-2">
+            <button id="btn-lang-toggle" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] transition cursor-pointer" title="Switch Language (English / עברית)">
+              <span id="lang-toggle-label">עב / EN</span>
+            </button>
             <button id="btn-theme-toggle" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] transition cursor-pointer" title="Toggle Light / Dark Mode">
               <span id="theme-toggle-icon" aria-hidden="true">🌙</span>
               <span id="theme-toggle-label">Dark</span>
@@ -583,9 +598,11 @@
     }
 
     function openModal(title, html, bindFn) {
-      document.getElementById('modal-title').textContent = title;
+      const isHe = document.documentElement.lang === 'he' && window.QUADERNO_HE;
+      document.getElementById('modal-title').textContent = isHe ? window.QUADERNO_HE.translateText(title) : title;
       const body = document.getElementById('modal-body');
       body.innerHTML = html;
+      if (isHe) window.QUADERNO_HE.applyHebrewDom(body);
       const bd = document.getElementById('modal-backdrop');
       bd.classList.remove('hidden');
       bd.classList.add('flex');
@@ -2029,6 +2046,61 @@
       else if (state.tab === 'vault') renderVault(root);
       else if (state.tab === 'weather') renderWeather(root);
       else renderExplore(root);
+      if (document.documentElement.lang === 'he' && window.QUADERNO_HE) {
+        window.QUADERNO_HE.applyHebrewDom(document.getElementById('nav-tabs'));
+        window.QUADERNO_HE.applyHebrewDom(document.getElementById('bottom-dock'));
+        window.QUADERNO_HE.applyHebrewDom(document.getElementById('back-home-bar'));
+        window.QUADERNO_HE.applyHebrewDom(root);
+      }
+    }
+
+    const LANG_KEY = 'quaderno_milanese_lang_v1';
+    const CATALOG_EN = CATALOG.map((p) => ({ id: p.id, name: p.name, area: p.area, summary: p.summary }));
+    const HEADER_EN_TEXT = new Map();
+
+    function syncHeaderLang(lang) {
+      const header = document.querySelector('header');
+      if (!header) return;
+      const walker = document.createTreeWalker(header, NodeFilter.SHOW_TEXT, null);
+      let node;
+      while ((node = walker.nextNode())) {
+        if (node.parentElement && node.parentElement.closest('#btn-lang-toggle, #nav-tabs')) continue;
+        if (!HEADER_EN_TEXT.has(node)) HEADER_EN_TEXT.set(node, node.nodeValue);
+        const orig = HEADER_EN_TEXT.get(node);
+        node.nodeValue = (lang === 'he' && window.QUADERNO_HE)
+          ? window.QUADERNO_HE.translateText(orig)
+          : orig;
+      }
+    }
+
+    function applyLang(lang, silent = false) {
+      const next = lang === 'he' ? 'he' : 'en';
+      document.documentElement.setAttribute('lang', next);
+      document.documentElement.setAttribute('dir', next === 'he' ? 'rtl' : 'ltr');
+      try { localStorage.setItem(LANG_KEY, next); } catch {}
+
+      const heMap = (window.QUADERNO_HE && window.QUADERNO_HE.CATALOG_HE) || {};
+      CATALOG.forEach((p, i) => {
+        const en = CATALOG_EN[i];
+        const he = next === 'he' ? heMap[p.id] : null;
+        p.name = (he && he.name) || en.name;
+        p.area = (he && he.area) || en.area;
+        p.summary = (he && he.summary) || en.summary;
+      });
+
+      const langLbl = document.getElementById('lang-toggle-label');
+      if (langLbl) langLbl.textContent = next === 'he' ? '🇬🇧 EN' : '🇮🇱 עב';
+
+      syncHeaderLang(next);
+      // Re-sync theme button label in active language
+      const curTheme = document.documentElement.getAttribute('data-theme') || 'light';
+      const themeLbl = document.getElementById('theme-toggle-label');
+      if (themeLbl) {
+        const raw = curTheme === 'dark' ? 'Light' : 'Dark';
+        themeLbl.textContent = (next === 'he' && window.QUADERNO_HE) ? window.QUADERNO_HE.translateText(raw) : raw;
+      }
+      render();
+      if (!silent) toast(next === 'he' ? 'עברית (RTL)' : 'English (LTR)');
     }
 
     const THEME_KEY = 'quaderno_milanese_theme_v1';
@@ -2039,7 +2111,12 @@
       const icon = document.getElementById('theme-toggle-icon');
       const lbl = document.getElementById('theme-toggle-label');
       if (icon) icon.textContent = next === 'dark' ? '☀️' : '🌙';
-      if (lbl) lbl.textContent = next === 'dark' ? 'Light' : 'Dark';
+      if (lbl) {
+        const raw = next === 'dark' ? 'Light' : 'Dark';
+        lbl.textContent = (document.documentElement.lang === 'he' && window.QUADERNO_HE)
+          ? window.QUADERNO_HE.translateText(raw)
+          : raw;
+      }
     }
 
     (() => {
@@ -2055,12 +2132,24 @@
       const cur = document.documentElement.getAttribute('data-theme') || 'light';
       const next = cur === 'dark' ? 'light' : 'dark';
       applyTheme(next);
-      toast(next === 'dark' ? 'Warm Espresso Dark Mode' : 'Warm Ivory Light Mode');
+      const isHe = document.documentElement.lang === 'he';
+      toast(isHe
+        ? (next === 'dark' ? 'מצב כהה' : 'מצב בהיר')
+        : (next === 'dark' ? 'Warm Espresso Dark Mode' : 'Warm Ivory Light Mode'));
+    };
+
+    document.getElementById('btn-lang-toggle').onclick = () => {
+      const cur = document.documentElement.lang === 'he' ? 'he' : 'en';
+      applyLang(cur === 'he' ? 'en' : 'he');
     };
 
     document.documentElement.setAttribute('data-font', 'modern');
 
-    render();
+    (() => {
+      let savedLang = 'en';
+      try { savedLang = localStorage.getItem(LANG_KEY) || 'en'; } catch {}
+      applyLang(savedLang, true);
+    })();
 
     // PWA Install Button & Service Worker Registration
     (() => {

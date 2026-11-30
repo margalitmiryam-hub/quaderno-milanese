@@ -1,8 +1,9 @@
-const CACHE_NAME = 'quaderno-milanese-v10';
+const CACHE_NAME = 'quaderno-milanese-v11';
 
 const APP_SHELL = [
   './',
   './index.html',
+  './i18n-he.js',
   './manifest.webmanifest',
   './icon-192.png',
   './icon-512.png',
