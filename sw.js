@@ -1,4 +1,4 @@
-const CACHE_NAME = 'quaderno-milanese-v7';
+const CACHE_NAME = 'quaderno-milanese-v8';
 
 const APP_SHELL = [
   './',
@@ -8,6 +8,19 @@ const APP_SHELL = [
   './icon-512.png',
   './icon-192-maskable.png',
   './icon-512-maskable.png',
+];
+
+const PHOTO_ASSETS = [
+  './photos/duomo.jpg', './photos/galleria.jpg', './photos/last-supper.jpg',
+  './photos/brera.jpg', './photos/castello.jpg', './photos/novecento.jpg',
+  './photos/prada.jpg', './photos/scala.jpg', './photos/qcterme.jpg',
+  './photos/navigli.jpg', './photos/quadrilatero.jpg', './photos/triennale.jpg',
+  './photos/sansatiro.jpg', './photos/necchi.jpg', './photos/cimitero.jpg',
+  './photos/mercato.jpg', './photos/solferino.jpg', './photos/palazzoreale.jpg',
+  './photos/dt-venice.jpg', './photos/dt-como.jpg', './photos/dt-bergamo.jpg',
+  './photos/dt-varenna.jpg', './photos/dt-verona.jpg', './photos/dt-torino.jpg',
+  './photos/dt-lugano.jpg', './photos/dt-maggiore.jpg', './photos/dt-pavia.jpg',
+  './photos/dt-franciacorta.jpg', './photos/dt-monza.jpg',
 ];
 
 const CDN_PRECACHE = [
@@ -25,9 +38,10 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then(async (cache) => {
       await cache.addAll(APP_SHELL);
-      // Best-effort warm-up of external styling/font assets so offline mode renders styled
-      await Promise.allSettled(
-        CDN_PRECACHE.map(async (url) => {
+      // Best-effort precache of attraction photos & external styling/font assets
+      await Promise.allSettled([
+        ...PHOTO_ASSETS.map((url) => cache.add(url)),
+        ...CDN_PRECACHE.map(async (url) => {
           try {
             const res = await fetch(url, { mode: 'cors' });
             if (res && res.ok) {
@@ -39,8 +53,8 @@ self.addEventListener('install', (event) => {
             const opaque = await fetch(new Request(url, { mode: 'no-cors' }));
             if (opaque) await cache.put(url, opaque);
           } catch {}
-        })
-      );
+        }),
+      ]);
     }).then(() => self.skipWaiting())
   );
 });
