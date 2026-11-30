@@ -292,6 +292,12 @@ def main() -> int:
 
     INDEX_PATH.write_text(updated_html, encoding="utf-8")
     sw_ver = bump_sw_cache()
+    if Path("scripts/validate.mjs").exists():
+        val = subprocess.run(["node", "scripts/validate.mjs"], text=True, capture_output=True)
+        if val.returncode != 0:
+            INDEX_PATH.write_text(original_html, encoding="utf-8")
+            write_result("validation_failed", f"Generated fix failed content/asset validation:\n```\n{(val.stderr or val.stdout).strip()}\n```")
+            return 0
     extra = f"Analyzed with `{used_model}`" + (f" · bumped `sw.js` cache to `{sw_ver}`" if sw_ver else "")
     summary = f"{summary}\n\n_({extra}.)_"
 

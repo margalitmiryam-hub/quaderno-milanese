@@ -68,8 +68,10 @@ jobs:
             exit 1
           fi
 
-          # Validate JS syntax before merging
-          if [ -f sw.js ]; then
+          # Validate content, assets, i18n parity, and JS syntax before merging
+          if [ -f scripts/validate.mjs ]; then
+            node scripts/validate.mjs
+          elif [ -f sw.js ]; then
             node --check sw.js
           fi
 

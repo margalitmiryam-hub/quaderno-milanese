@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Heebo:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com"></script>
-  <script src="./i18n-he.js?v=14"></script>
+  <script src="./i18n-he.js?v=16"></script>
   <style>
     .tab-strip::-webkit-scrollbar { display: none; }
     .tab-strip { -ms-overflow-style: none; scrollbar-width: none; }
@@ -30,12 +30,14 @@
       --font-display: 'Heebo', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
       --font-body: 'Heebo', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
     }
-    html[dir="rtl"] .font-mono {
+    html[dir="rtl"] .font-mono,
+    html[dir="rtl"] .ltr-text,
+    html[dir="rtl"] a[href^="tel:"] {
       direction: ltr;
       unicode-bidi: isolate;
     }
     html[dir="rtl"] #btn-brand-home {
-      text-align: right;
+      text-align: start;
     }
     html[dir="rtl"] p,
     html[dir="rtl"] .leading-relaxed,
@@ -155,6 +157,10 @@
             <button id="btn-feature-drawer" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] transition cursor-pointer" title="Request a New Feature">
               <svg class="w-3.5 h-3.5 text-[var(--accent-amber)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z"/></svg>
               <span>Request Feature</span>
+            </button>
+            <button id="btn-backup-drawer" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] transition cursor-pointer" title="Export or Import Trip JSON Backup">
+              <svg class="w-3.5 h-3.5 text-[var(--accent-emerald)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span>Backup</span>
             </button>
             <button id="btn-install-app" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer shadow-xs" title="Install as Offline App">
               <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
@@ -361,7 +367,7 @@
             </div>
           </div>
 
-          <div class="text-xs text-[var(--muted-foreground)] flex items-center gap-1.5">${ICONS.pin}<span>${esc(p.addr)}</span></div>
+          <div class="text-xs text-[var(--muted-foreground)] flex items-center gap-1.5">${ICONS.pin}<span class="ltr-text">${esc(p.addr)}</span></div>
 
           <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border)]">
             <button type="button" id="det-add-plan" class="flex-1 py-2.5 px-4 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold cursor-pointer">+ Add to 4-Day Plan</button>
@@ -1148,10 +1154,96 @@
       });
     }
 
+    function openBackupDrawer() {
+      const itnCount = (state.itinerary || []).length;
+      const docCount = (state.vaultDocs || []).length;
+      const expCount = (state.expenses || []).length;
+      const favCount = (state.favorites || []).length;
+
+      const html = `
+        <div class="space-y-4">
+          <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+            Export a single JSON file with your 4-day itinerary, Vault documents, EUR expenses, packing checklist, and favorites — or import a backup on a new phone. Your GitHub token is never included.
+          </p>
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs">
+            <div class="p-2.5 rounded-2xl bg-[var(--content)] border border-[var(--border)]">
+              <div class="font-mono text-base font-bold text-[var(--primary)]">${itnCount}</div>
+              <div class="text-[11px] text-[var(--muted-foreground)]">Itinerary</div>
+            </div>
+            <div class="p-2.5 rounded-2xl bg-[var(--content)] border border-[var(--border)]">
+              <div class="font-mono text-base font-bold text-[var(--primary)]">${docCount}</div>
+              <div class="text-[11px] text-[var(--muted-foreground)]">Vault Docs</div>
+            </div>
+            <div class="p-2.5 rounded-2xl bg-[var(--content)] border border-[var(--border)]">
+              <div class="font-mono text-base font-bold text-[var(--primary)]">${expCount}</div>
+              <div class="text-[11px] text-[var(--muted-foreground)]">Expenses</div>
+            </div>
+            <div class="p-2.5 rounded-2xl bg-[var(--content)] border border-[var(--border)]">
+              <div class="font-mono text-base font-bold text-[var(--primary)]">${favCount}</div>
+              <div class="text-[11px] text-[var(--muted-foreground)]">Favorites</div>
+            </div>
+          </div>
+
+          <div class="flex flex-col gap-2.5 pt-1">
+            <button id="btn-export-json" type="button" class="w-full py-3 px-4 rounded-xl text-sm font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer shadow-xs">
+              Export Trip Backup (.json)
+            </button>
+            <label for="input-import-json" class="w-full py-2.5 px-4 rounded-xl text-xs font-bold border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] transition cursor-pointer text-center block">
+              Import Trip Backup (.json)
+              <input id="input-import-json" type="file" accept="application/json,.json" class="hidden" />
+            </label>
+          </div>
+        </div>
+      `;
+
+      openModal('Trip Backup & Restore', html, (body) => {
+        body.querySelector('#btn-export-json').onclick = () => {
+          const { unlocked, ...safeState } = state;
+          const payload = {
+            app: 'quaderno-milanese',
+            version: 1,
+            exportedAt: new Date().toISOString(),
+            theme: document.documentElement.getAttribute('data-theme') || 'light',
+            lang: document.documentElement.lang || 'en',
+            state: safeState,
+          };
+          const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `quaderno-milanese-backup-${new Date().toISOString().slice(0, 10)}.json`;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          toast('Trip backup exported!');
+        };
+
+        body.querySelector('#input-import-json').onchange = async (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          try {
+            const parsed = JSON.parse(await file.text());
+            const incoming = parsed && parsed.state && typeof parsed.state === 'object' ? parsed.state : null;
+            if (!incoming) throw new Error('Invalid backup file format');
+            Object.assign(state, incoming, { unlocked: false });
+            save();
+            if (parsed.theme) applyTheme(parsed.theme);
+            if (parsed.lang) applyLang(parsed.lang, true);
+            else render();
+            closeModal();
+            toast('Trip backup restored!');
+          } catch (err) {
+            toast(err.message || 'Could not import backup');
+          }
+        };
+      });
+    }
+
     document.getElementById('btn-fx-drawer').onclick = openFxDrawer;
     document.getElementById('btn-phrases-drawer').onclick = openPhrasesDrawer;
     document.getElementById('btn-bug-drawer').onclick = () => openBugDrawer(null, 'bug');
     document.getElementById('btn-feature-drawer').onclick = () => openBugDrawer(null, 'feature');
+    document.getElementById('btn-backup-drawer').onclick = openBackupDrawer;
     document.getElementById('btn-sos-drawer').onclick = openSosDrawer;
 
     function scorePlace(p) {
