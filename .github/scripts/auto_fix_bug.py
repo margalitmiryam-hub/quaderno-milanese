@@ -190,7 +190,7 @@ def call_gemini(api_key: str, title: str, body: str, html_stripped: str, images:
                 pass
             last_err = f"{model}: HTTP {exc.code} {exc.reason} {err_body}".strip()
             print(f"Model {model} failed: {last_err}", file=sys.stderr)
-            if exc.code in (400, 404, 429):
+            if exc.code in (400, 404, 429, 500, 502, 503, 504):
                 continue
             raise RuntimeError(last_err) from exc
         except Exception as exc:
