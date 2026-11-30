@@ -1,4 +1,4 @@
-const CACHE_NAME = 'quaderno-milanese-v12';
+const CACHE_NAME = 'quaderno-milanese-v13';
 
 const APP_SHELL = [
   './',
@@ -99,7 +99,23 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Same-origin static assets: stale-while-revalidate
+  // Same-origin code & manifest: network-first so updates show immediately when online
+  if (url.origin === self.location.origin && /\.(js|html|webmanifest)$/.test(url.pathname)) {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response && response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          }
+          return response;
+        })
+        .catch(() => caches.match(request))
+    );
+    return;
+  }
+
+  // Same-origin static media (photos, icons): stale-while-revalidate
   if (url.origin === self.location.origin) {
     event.respondWith(
       caches.match(request).then((cached) => {
