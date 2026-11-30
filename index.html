@@ -253,21 +253,62 @@
       };
     }
 
+    const PLACE_GALLERY = {
+      duomo: ['./photos/duomo.jpg', './photos/duomo-2.jpg', './photos/duomo-3.jpg'],
+      galleria: ['./photos/galleria.jpg', './photos/galleria-2.jpg', './photos/galleria-3.jpg'],
+      'last-supper': ['./photos/last-supper.jpg', './photos/last-supper-2.jpg'],
+      brera: ['./photos/brera.jpg', './photos/brera-2.jpg', './photos/brera-3.jpg'],
+      castello: ['./photos/castello.jpg', './photos/castello-2.jpg', './photos/castello-3.jpg'],
+      prada: ['./photos/prada.jpg', './photos/prada-2.jpg', './photos/prada-3.jpg'],
+      scala: ['./photos/scala.jpg', './photos/scala-2.jpg', './photos/scala-3.jpg'],
+      navigli: ['./photos/navigli.jpg', './photos/navigli-2.jpg'],
+      necchi: ['./photos/necchi.jpg', './photos/necchi-2.jpg', './photos/necchi-3.jpg'],
+      cimitero: ['./photos/cimitero.jpg', './photos/cimitero-2.jpg', './photos/cimitero-3.jpg'],
+      'dt-venice': ['./photos/dt-venice.jpg', './photos/dt-venice-2.jpg', './photos/dt-venice-3.jpg'],
+      'dt-como': ['./photos/dt-como.jpg', './photos/dt-como-2.jpg', './photos/dt-como-3.jpg'],
+      'dt-bergamo': ['./photos/dt-bergamo.jpg', './photos/dt-bergamo-2.jpg', './photos/dt-bergamo-3.jpg'],
+      'dt-varenna': ['./photos/dt-varenna.jpg', './photos/dt-varenna-2.jpg', './photos/dt-varenna-3.jpg'],
+      'dt-verona': ['./photos/dt-verona.jpg', './photos/dt-verona-2.jpg', './photos/dt-verona-3.jpg'],
+      'dt-torino': ['./photos/dt-torino.jpg', './photos/dt-torino-2.jpg', './photos/dt-torino-3.jpg'],
+      'dt-pavia': ['./photos/dt-pavia.jpg', './photos/dt-pavia-2.jpg', './photos/dt-pavia-3.jpg'],
+      'dt-monza': ['./photos/dt-monza.jpg', './photos/dt-monza-2.jpg', './photos/dt-monza-3.jpg'],
+    };
+
+    function getPlaceGallery(p) {
+      return PLACE_GALLERY[p.id] || [getPlaceImg(p)];
+    }
+
     function openPlaceDetailModal(p, onAddPlan) {
       const det = getPlaceDetails(p);
-      const img = getPlaceImg(p);
+      const photos = getPlaceGallery(p);
       const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${p.name} ${p.addr}`)}`;
       const appleUrl = `https://maps.apple.com/?q=${encodeURIComponent(`${p.name} ${p.addr}`)}`;
       const closedLbl = p.closed.length ? `Closed ${p.closed.map((d) => d === 1 ? 'Mon' : 'Tue').join('&')}` : 'Open Mon–Thu';
 
       openModal(p.name, `
         <div class="space-y-4">
-          <div class="relative rounded-2xl overflow-hidden border border-[var(--border)] aspect-[16/9]">
-            <img src="${img}" alt="${esc(p.name)}" onerror="this.onerror=null;this.src=getPlaceFallbackImg({id:'${p.id}',scope:'${p.scope}'})" class="w-full h-full object-cover" />
-            <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent p-3.5 flex items-end justify-between text-white">
-              <div class="text-xs font-semibold">${p.scope === 'day_trip' ? 'Direct Rail Day Trip' : 'Milano'} · ${esc(p.area)}</div>
-              <span class="font-mono text-xs font-bold px-2.5 py-1 rounded-full bg-white/20 backdrop-blur-sm">${scorePlace(p)}% Match</span>
+          <div class="space-y-2">
+            <div id="gal-stage" class="relative rounded-2xl overflow-hidden border border-[var(--border)] aspect-[16/9] select-none touch-pan-y">
+              <img id="gal-main-img" src="${photos[0]}" alt="${esc(p.name)}" onerror="this.onerror=null;this.src=getPlaceFallbackImg({id:'${p.id}',scope:'${p.scope}'})" class="w-full h-full object-cover transition-opacity duration-200" />
+              <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent p-3.5 flex items-end justify-between text-white pointer-events-none">
+                <div class="text-xs font-semibold">${p.scope === 'day_trip' ? 'Direct Rail Day Trip' : 'Milano'} · ${esc(p.area)}</div>
+                <span class="font-mono text-xs font-bold px-2.5 py-1 rounded-full bg-white/20 backdrop-blur-sm">${scorePlace(p)}% Match</span>
+              </div>
+              ${photos.length > 1 ? `
+                <div id="gal-counter" class="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-black/65 text-white font-mono text-[11px] font-semibold backdrop-blur-xs">1 / ${photos.length}</div>
+                <button id="gal-prev" type="button" aria-label="Previous photo" class="absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/55 hover:bg-black/75 text-white flex items-center justify-center text-base font-bold backdrop-blur-xs cursor-pointer transition">‹</button>
+                <button id="gal-next" type="button" aria-label="Next photo" class="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/55 hover:bg-black/75 text-white flex items-center justify-center text-base font-bold backdrop-blur-xs cursor-pointer transition">›</button>
+              ` : ''}
             </div>
+            ${photos.length > 1 ? `
+              <div class="grid grid-cols-3 gap-2">
+                ${photos.map((src, idx) => `
+                  <button type="button" data-gal-idx="${idx}" class="relative aspect-[16/9] rounded-xl overflow-hidden border-2 transition cursor-pointer ${idx === 0 ? 'border-[var(--primary)] ring-2 ring-[var(--primary)]/30' : 'border-transparent opacity-75 hover:opacity-100'}">
+                    <img src="${src}" alt="${esc(p.name)} photo ${idx + 1}" loading="lazy" class="w-full h-full object-cover" />
+                  </button>
+                `).join('')}
+              </div>
+            ` : ''}
           </div>
 
           <div class="flex flex-wrap gap-1.5 text-xs">
@@ -306,6 +347,33 @@
         </div>
       `, (body) => {
         body.querySelector('#det-add-plan').onclick = () => { closeModal(); onAddPlan(p); };
+        if (photos.length > 1) {
+          let curIdx = 0;
+          const mainImg = body.querySelector('#gal-main-img');
+          const counter = body.querySelector('#gal-counter');
+          const thumbs = Array.from(body.querySelectorAll('[data-gal-idx]'));
+          const showPhoto = (idx) => {
+            curIdx = (idx + photos.length) % photos.length;
+            mainImg.src = photos[curIdx];
+            if (counter) counter.textContent = `${curIdx + 1} / ${photos.length}`;
+            thumbs.forEach((btn, i) => {
+              btn.className = `relative aspect-[16/9] rounded-xl overflow-hidden border-2 transition cursor-pointer ${i === curIdx ? 'border-[var(--primary)] ring-2 ring-[var(--primary)]/30' : 'border-transparent opacity-75 hover:opacity-100'}`;
+            });
+          };
+          body.querySelector('#gal-prev').onclick = () => showPhoto(curIdx - 1);
+          body.querySelector('#gal-next').onclick = () => showPhoto(curIdx + 1);
+          thumbs.forEach((btn) => { btn.onclick = () => showPhoto(Number(btn.dataset.galIdx)); });
+
+          let touchX = null;
+          const stage = body.querySelector('#gal-stage');
+          stage.addEventListener('touchstart', (e) => { touchX = e.touches[0].clientX; }, { passive: true });
+          stage.addEventListener('touchend', (e) => {
+            if (touchX === null) return;
+            const dx = e.changedTouches[0].clientX - touchX;
+            touchX = null;
+            if (Math.abs(dx) > 35) showPhoto(dx < 0 ? curIdx + 1 : curIdx - 1);
+          }, { passive: true });
+        }
       });
     }
 
@@ -1638,7 +1706,7 @@
                       <div class="absolute top-3 right-3 font-mono text-xs font-bold px-2.5 py-1 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm">${p.score}%</div>
                       <div class="absolute bottom-2.5 left-3.5 right-3.5 flex items-center justify-between text-white text-xs">
                         <span class="font-mono opacity-95">${p.io} · ~${p.hrs}h · €${p.eur}</span>
-                        <span class="font-semibold underline underline-offset-2">Photos &amp; Guide →</span>
+                        <span class="font-semibold underline underline-offset-2">${getPlaceGallery(p).length > 1 ? `📷 ${getPlaceGallery(p).length} Photos →` : 'Photos &amp; Guide →'}</span>
                       </div>
                     </div>
 
