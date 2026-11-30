@@ -3,6 +3,12 @@ name: Auto-Fix Bug Issue
 on:
   issues:
     types: [opened]
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: 'Existing issue number to run auto-fix on'
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -11,7 +17,7 @@ permissions:
 
 jobs:
   autofix:
-    if: contains(github.event.issue.labels.*.name, 'bug')
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.issue.labels.*.name, 'bug')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -19,19 +25,31 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Load issue details
+        id: issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DISPATCH_NUM: ${{ inputs.issue_number }}
+          EVENT_NUM: ${{ github.event.issue.number }}
+        run: |
+          NUM="${DISPATCH_NUM:-$EVENT_NUM}"
+          echo "number=$NUM" >> "$GITHUB_OUTPUT"
+          gh issue view "$NUM" --json title,body > /tmp/issue.json
+
       - name: Run Gemini auto-fix analyzer
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          ISSUE_TITLE: ${{ github.event.issue.title }}
-          ISSUE_BODY: ${{ github.event.issue.body }}
-        run: python3 .github/scripts/auto_fix_bug.py
+        run: |
+          export ISSUE_TITLE="$(jq -r '.title' /tmp/issue.json)"
+          export ISSUE_BODY="$(jq -r '.body' /tmp/issue.json)"
+          python3 .github/scripts/auto_fix_bug.py
 
       - name: Open Pull Request or post triage comment
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          ISSUE_NUMBER: ${{ github.event.issue.number }}
-          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_NUMBER: ${{ steps.issue.outputs.number }}
         run: |
+          ISSUE_TITLE="$(jq -r '.title' /tmp/issue.json)"
           STATUS=$(jq -r '.status' /tmp/autofix_result.json)
           SUMMARY=$(jq -r '.summary' /tmp/autofix_result.json)
 

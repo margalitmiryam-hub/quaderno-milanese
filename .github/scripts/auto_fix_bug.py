@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
 24/7 GitHub Actions auto-fix script for Quaderno Milanese bug issues.
-Reads a GitHub Issue + attached screenshot(s), asks Gemini for surgical
-search-and-replace edits to index.html, validates JS syntax, bumps sw.js
-cache version, and outputs a JSON summary for the workflow to open a PR.
+Reads a GitHub Issue + attached screenshot(s), auto-discovers an available
+Gemini model, requests surgical search-and-replace edits to index.html,
+validates JS syntax, bumps sw.js cache version, and writes a JSON result.
 """
 
 import base64
@@ -16,10 +16,14 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
 INDEX_PATH = Path("index.html")
 SW_PATH = Path("sw.js")
 RESULT_PATH = Path("/tmp/autofix_result.json")
+
+EXCLUDED_MODEL_TOKENS = (
+    "embedding", "tts", "imagen", "veo", "aqa", "audio",
+    "live", "robotics", "computer-use", "lyria", "bisect",
+)
 
 
 def strip_base64_images(html: str) -> str:
@@ -39,7 +43,6 @@ def extract_images(issue_body: str) -> list[dict]:
     """Extract up to 2 screenshots from local bug-reports/ or issue image URLs."""
     images: list[dict] = []
 
-    # 1. Check for local repo paths (uploaded via the app's 1-click upload)
     for rel_path in re.findall(r"`(bug-reports/[^`]+\.(?:jpg|jpeg|png|webp))`", issue_body):
         p = Path(rel_path)
         if p.exists() and len(images) < 2:
@@ -50,7 +53,6 @@ def extract_images(issue_body: str) -> list[dict]:
                 "data": base64.b64encode(p.read_bytes()).decode("ascii"),
             })
 
-    # 2. Fall back to image URLs in markdown or HTML <img> tags
     if len(images) < 2:
         urls = re.findall(r"!\[[^\]]*\]\((https://[^)\s]+)\)", issue_body)
         urls += re.findall(r'<img[^>]+src="(https://[^"]+)"', issue_body)
@@ -77,9 +79,57 @@ def extract_images(issue_body: str) -> list[dict]:
     return images
 
 
-def call_gemini(api_key: str, title: str, body: str, html_stripped: str, images: list[dict]) -> dict:
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent?key={api_key}"
+def discover_models(api_key: str) -> list[str]:
+    """Query the Gemini API for live models supporting generateContent and rank the best ones."""
+    preferred_env = os.environ.get("GEMINI_MODEL", "").strip()
+    candidates: list[str] = []
+    if preferred_env:
+        candidates.append(preferred_env)
 
+    try:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models?key={api_key}"
+        req = urllib.request.Request(url, headers={"User-Agent": "quaderno-milanese-autofix"})
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+
+        valid = []
+        for m in data.get("models", []):
+            name = (m.get("name") or "").removeprefix("models/")
+            methods = m.get("supportedGenerationMethods") or []
+            if "generateContent" not in methods:
+                continue
+            low = name.lower()
+            if not low.startswith("gemini-"):
+                continue
+            if any(tok in low for tok in EXCLUDED_MODEL_TOKENS):
+                continue
+            valid.append(name)
+
+        def score(name: str) -> tuple:
+            low = name.lower()
+            ver_match = re.search(r"gemini-(\d+(?:\.\d+)?)", low)
+            ver = float(ver_match.group(1)) if ver_match else 0.0
+            is_flash = 1 if "flash" in low and "lite" not in low else 0
+            is_pro = 1 if "pro" in low else 0
+            is_stable = 1 if ("preview" not in low and "exp" not in low) else 0
+            is_lite = 1 if "lite" in low else 0
+            return (is_flash, is_stable, ver, is_pro, -is_lite, name)
+
+        valid.sort(key=score, reverse=True)
+        for name in valid:
+            if name not in candidates:
+                candidates.append(name)
+    except Exception as exc:
+        print(f"Warning: model discovery failed ({exc}), using fallback list", file=sys.stderr)
+
+    for fb in ("gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash", "gemini-flash-latest"):
+        if fb not in candidates:
+            candidates.append(fb)
+
+    return candidates[:5]
+
+
+def call_gemini(api_key: str, title: str, body: str, html_stripped: str, images: list[dict]) -> tuple[dict, str]:
     system_prompt = (
         "You are an expert frontend engineer fixing bugs in a single-file mobile PWA (index.html) "
         "built with Tailwind CSS CDN and vanilla JavaScript.\n"
@@ -94,7 +144,8 @@ def call_gemini(api_key: str, title: str, body: str, html_stripped: str, images:
         "- Make minimal, surgical edits. Never include __BASE64_ASSET_N__ placeholders inside target or replacement.\n"
         "- Every target string MUST match index.html verbatim (including indentation and whitespace) and appear exactly once.\n"
         "- Preserve existing functionality, theming CSS variables, and mobile responsiveness.\n"
-        "- If the bug cannot be fixed safely or is unclear, return an empty edits list and explain why in summary."
+        "- Never invent broken/unverified external image URLs.\n"
+        "- If the request cannot be safely fulfilled with code edits alone (e.g., needs real external assets/photos), return an empty edits list and explain clearly in summary."
     )
 
     parts = [
@@ -112,18 +163,42 @@ def call_gemini(api_key: str, title: str, body: str, html_stripped: str, images:
             "responseMimeType": "application/json",
         },
     }
+    encoded = json.dumps(payload).encode("utf-8")
 
-    req = urllib.request.Request(
-        url,
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    with urllib.request.urlopen(req, timeout=120) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
+    models = discover_models(api_key)
+    print(f"Candidate Gemini models: {models}")
+    last_err = "No Gemini models available"
 
-    text = data["candidates"][0]["content"]["parts"][0]["text"]
-    return json.loads(text)
+    for model in models:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+        req = urllib.request.Request(
+            url,
+            data=encoded,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=120) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            text = data["candidates"][0]["content"]["parts"][0]["text"]
+            return json.loads(text), model
+        except urllib.error.HTTPError as exc:
+            err_body = ""
+            try:
+                err_body = exc.read().decode("utf-8", errors="ignore")[:300]
+            except Exception:
+                pass
+            last_err = f"{model}: HTTP {exc.code} {exc.reason} {err_body}".strip()
+            print(f"Model {model} failed: {last_err}", file=sys.stderr)
+            if exc.code in (400, 404, 429):
+                continue
+            raise RuntimeError(last_err) from exc
+        except Exception as exc:
+            last_err = f"{model}: {exc}"
+            print(f"Model {model} failed: {last_err}", file=sys.stderr)
+            continue
+
+    raise RuntimeError(last_err)
 
 
 def bump_sw_cache() -> str | None:
@@ -179,7 +254,7 @@ def main() -> int:
     print(f"Analyzing issue '{title}' with {len(images)} screenshot(s)...")
 
     try:
-        plan = call_gemini(api_key, title, body, stripped_html, images)
+        plan, used_model = call_gemini(api_key, title, body, stripped_html, images)
     except Exception as exc:
         write_result("error", f"Gemini API call failed: {exc}")
         return 0
@@ -187,7 +262,7 @@ def main() -> int:
     summary = (plan.get("summary") or "").strip()
     edits = plan.get("edits") or []
     if not edits:
-        write_result("no_edits", summary or "Could not determine a safe automated edit.")
+        write_result("no_edits", f"{summary or 'Could not determine a safe automated edit.'}\n\n_(Analyzed with `{used_model}`.)_")
         return 0
 
     updated_html = original_html
@@ -207,7 +282,7 @@ def main() -> int:
             print(f"Skipping edit (matched {count} times): {target[:80]!r}", file=sys.stderr)
 
     if applied == 0:
-        write_result("no_edits", summary or "Proposed edits did not uniquely match index.html.")
+        write_result("no_edits", f"{summary or 'Proposed edits did not uniquely match index.html.'}\n\n_(Analyzed with `{used_model}`.)_")
         return 0
 
     ok, err = validate_js(updated_html)
@@ -217,8 +292,8 @@ def main() -> int:
 
     INDEX_PATH.write_text(updated_html, encoding="utf-8")
     sw_ver = bump_sw_cache()
-    if sw_ver:
-        summary = f"{summary}\n\n_(Also bumped `sw.js` cache to `{sw_ver}`.)_"
+    extra = f"Analyzed with `{used_model}`" + (f" · bumped `sw.js` cache to `{sw_ver}`" if sw_ver else "")
+    summary = f"{summary}\n\n_({extra}.)_"
 
     write_result("fixed", summary, applied)
     return 0
