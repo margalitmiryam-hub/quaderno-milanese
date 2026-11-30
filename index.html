@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Heebo:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com"></script>
-  <script src="./i18n-he.js?v=13"></script>
+  <script src="./i18n-he.js?v=14"></script>
   <style>
     .tab-strip::-webkit-scrollbar { display: none; }
     .tab-strip { -ms-overflow-style: none; scrollbar-width: none; }
@@ -151,6 +151,10 @@
             <button id="btn-bug-drawer" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] transition cursor-pointer" title="Report a Bug with Screenshot">
               <svg class="w-3.5 h-3.5 text-[var(--accent-coral)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 2l1.88 1.88M14.12 3.88L16 2M9 7.13v-1a3.003 3.003 0 1 1 6 0v1"/><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6"/><path d="M12 20v-9M6.53 9C4.6 8.8 3 7.1 3 5M6 13H2M3 21c0-2.1 1.7-3.9 3.8-4M20.97 5c0 2.1-1.6 3.8-3.5 4M22 13h-4M17.2 17c2.1.1 3.8 1.9 3.8 4"/></svg>
               <span>File Bug</span>
+            </button>
+            <button id="btn-feature-drawer" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] transition cursor-pointer" title="Request a New Feature">
+              <svg class="w-3.5 h-3.5 text-[var(--accent-amber)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z"/></svg>
+              <span>Request Feature</span>
             </button>
             <button id="btn-install-app" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer shadow-xs" title="Install as Offline App">
               <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
@@ -831,9 +835,10 @@
       };
     }
 
-    function formatBugBody(promptText, ctx, imageMarkdown) {
+    function formatBugBody(promptText, ctx, imageMarkdown, mode = 'bug') {
+      const heading = mode === 'feature' ? '### Feature Request' : '### Bug Report / Requested Fix';
       return [
-        '### Bug Report / Requested Fix',
+        heading,
         promptText.trim() || '_No description provided._',
         '',
         ...(imageMarkdown ? ['### Screenshot', imageMarkdown, ''] : []),
@@ -847,7 +852,19 @@
       ].join('\n');
     }
 
-    function openBugDrawer(prefill = null) {
+    function openBugDrawer(prefill = null, mode = 'bug') {
+      const isFeature = (prefill && prefill.mode === 'feature') || mode === 'feature';
+      const activeMode = isFeature ? 'feature' : 'bug';
+      const modalTitle = isFeature ? 'Request a Feature' : 'File a Bug Report';
+      const promptLabel = isFeature ? 'What feature or improvement would you like?' : 'What went wrong or what should be fixed?';
+      const promptPlaceholder = isFeature ? 'Describe the new feature or idea you want added...' : 'Describe the bug or the fix you want...';
+      const titlePlaceholder = isFeature ? 'e.g. Add shopping list or restaurant notes' : 'e.g. Bottom bar overlaps on phone';
+      const submitBtnLabel = isFeature ? 'Send Feature Request' : 'Send Bug Report';
+      const ghLabel = isFeature ? 'enhancement' : 'bug';
+      const imgDir = isFeature ? 'feature-requests' : 'bug-reports';
+      const imgPrefix = isFeature ? 'feature' : 'bug';
+      const itemNoun = isFeature ? 'Feature' : 'Bug';
+
       let savedToken = '';
       try { savedToken = localStorage.getItem(BUG_TOKEN_KEY) || ''; } catch {}
       const drafts = loadBugDrafts();
@@ -883,7 +900,7 @@
               <input id="bug-screenshot-input" type="file" accept="image/*" class="hidden" />
             </label>
             <div id="bug-screenshot-preview" class="${screenshot ? '' : 'hidden'} p-2.5 rounded-2xl border border-[var(--border)] bg-[var(--content)] space-y-2">
-              <img id="bug-preview-img" src="${screenshot ? screenshot.dataUrl : ''}" alt="Bug screenshot preview" class="w-full max-h-48 object-contain rounded-xl bg-black/5" />
+              <img id="bug-preview-img" src="${screenshot ? screenshot.dataUrl : ''}" alt="Screenshot preview" class="w-full max-h-48 object-contain rounded-xl bg-black/5" />
               <div class="flex items-center justify-between text-[11px] text-[var(--muted-foreground)]">
                 <span id="bug-preview-meta">${screenshot ? `${screenshot.width}×${screenshot.height} · ~${screenshot.kb} KB` : ''}</span>
                 <button id="bug-remove-img" type="button" class="text-[var(--error)] font-semibold hover:underline cursor-pointer">Remove</button>
@@ -892,13 +909,13 @@
           </div>
 
           <div class="space-y-1.5">
-            <label for="bug-prompt" class="block text-xs font-semibold">What went wrong or what should be fixed?</label>
-            <textarea id="bug-prompt" rows="3" placeholder="Describe the bug or the fix you want..." class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-[var(--content)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)] resize-y">${escapeHtml((prefill && prefill.prompt) || '')}</textarea>
+            <label for="bug-prompt" class="block text-xs font-semibold">${promptLabel}</label>
+            <textarea id="bug-prompt" rows="3" placeholder="${promptPlaceholder}" class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-[var(--content)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)] resize-y">${escapeHtml((prefill && prefill.prompt) || '')}</textarea>
           </div>
 
           <div class="space-y-1.5">
             <label for="bug-title" class="block text-xs font-semibold">Short Title <span class="font-normal text-[var(--muted-foreground)]">(optional)</span></label>
-            <input id="bug-title" type="text" maxlength="120" value="${escapeHtml((prefill && prefill.title) || '')}" placeholder="e.g. Bottom bar overlaps on phone" class="w-full px-3.5 py-2 rounded-xl text-sm bg-[var(--content)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]" />
+            <input id="bug-title" type="text" maxlength="120" value="${escapeHtml((prefill && prefill.title) || '')}" placeholder="${titlePlaceholder}" class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-[var(--content)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]" />
           </div>
 
           <div class="flex flex-wrap gap-1.5 text-[11px] text-[var(--muted-foreground)]">
@@ -912,7 +929,7 @@
           <div class="flex flex-col gap-2 pt-1">
             ${savedToken ? `
               <button id="btn-bug-submit-api" type="button" class="w-full py-3 px-4 rounded-xl text-sm font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer shadow-xs">
-                Send Bug Report
+                ${submitBtnLabel}
               </button>
               <button id="btn-bug-save-draft" type="button" class="w-full py-2 px-4 rounded-xl text-xs font-semibold border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] transition cursor-pointer">
                 Save Offline Draft ${drafts.length ? `(${drafts.length} saved)` : ''}
@@ -950,7 +967,7 @@
                 ${drafts.map((d, i) => `
                   <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[var(--content)] border border-[var(--border)] text-xs">
                     <div class="min-w-0">
-                      <div class="font-semibold truncate">${escapeHtml(d.title || 'Untitled bug')}</div>
+                      <div class="font-semibold truncate">${d.mode === 'feature' ? '✨ ' : ''}${escapeHtml(d.title || 'Untitled')}</div>
                       <div class="text-[11px] text-[var(--muted-foreground)]">${d.screenshot ? '📷 Screenshot · ' : ''}${escapeHtml((d.savedAt || '').slice(0, 16).replace('T', ' '))}</div>
                     </div>
                     <div class="flex items-center gap-1.5 shrink-0">
@@ -965,7 +982,7 @@
         </div>
       `;
 
-      openModal('File a Bug Report', html, (body) => {
+      openModal(modalTitle, html, (body) => {
         const titleEl = body.querySelector('#bug-title');
         const promptEl = body.querySelector('#bug-prompt');
         const fileEl = body.querySelector('#bug-screenshot-input');
@@ -1009,39 +1026,39 @@
             else localStorage.removeItem(BUG_TOKEN_KEY);
           } catch {}
           toast(val ? 'GitHub token saved on this device' : 'GitHub token cleared');
-          openBugDrawer({ title: titleEl.value, prompt: promptEl.value, screenshot });
+          openBugDrawer({ title: titleEl.value, prompt: promptEl.value, screenshot, mode: activeMode }, activeMode);
         };
 
         body.querySelector('#btn-bug-save-draft').onclick = () => {
           const promptVal = promptEl.value.trim();
-          const titleVal = titleEl.value.trim() || (promptVal.split('\n')[0] || '').slice(0, 60) || `Bug on ${ctx.tab} tab`;
+          const titleVal = titleEl.value.trim() || (promptVal.split('\n')[0] || '').slice(0, 60) || `${itemNoun} on ${ctx.tab} tab`;
           if (!promptVal && !screenshot) {
             toast('Add a description or screenshot first');
             return;
           }
           const list = loadBugDrafts();
-          list.unshift({ title: titleVal, prompt: promptVal, screenshot, savedAt: new Date().toISOString() });
+          list.unshift({ title: titleVal, prompt: promptVal, screenshot, mode: activeMode, savedAt: new Date().toISOString() });
           saveBugDrafts(list);
           toast('Saved offline draft');
-          openBugDrawer();
+          openBugDrawer(null, activeMode);
         };
 
         body.querySelector('#btn-bug-open-gh').onclick = () => {
           const promptVal = promptEl.value.trim();
-          const titleVal = titleEl.value.trim() || (promptVal.split('\n')[0] || '').slice(0, 60) || `Bug on ${ctx.tab} tab`;
+          const titleVal = titleEl.value.trim() || (promptVal.split('\n')[0] || '').slice(0, 60) || `${itemNoun} on ${ctx.tab} tab`;
           if (!promptVal && !screenshot) {
-            toast('Describe the bug or attach a screenshot first');
+            toast('Add a description or screenshot first');
             return;
           }
           const note = screenshot ? '_Attach the downloaded screenshot image below before submitting._' : '';
-          const issueBody = formatBugBody(promptVal, ctx, note);
+          const issueBody = formatBugBody(promptVal, ctx, note, activeMode);
           if (screenshot) {
             const a = document.createElement('a');
             a.href = screenshot.dataUrl;
-            a.download = `bug-${Date.now()}.jpg`;
+            a.download = `${imgPrefix}-${Date.now()}.jpg`;
             a.click();
           }
-          const url = `https://github.com/${BUG_REPO}/issues/new?labels=bug&title=${encodeURIComponent(titleVal)}&body=${encodeURIComponent(issueBody)}`;
+          const url = `https://github.com/${BUG_REPO}/issues/new?labels=${ghLabel}&title=${encodeURIComponent(titleVal)}&body=${encodeURIComponent(issueBody)}`;
           window.open(url, '_blank', 'noopener,noreferrer');
           toast(screenshot ? 'Screenshot downloaded — attach it in GitHub Issue' : 'Opened GitHub Issue');
         };
@@ -1050,9 +1067,9 @@
         if (apiBtn) {
           apiBtn.onclick = async () => {
             const promptVal = promptEl.value.trim();
-            const titleVal = titleEl.value.trim() || (promptVal.split('\n')[0] || '').slice(0, 60) || `Bug on ${ctx.tab} tab`;
+            const titleVal = titleEl.value.trim() || (promptVal.split('\n')[0] || '').slice(0, 60) || `${itemNoun} on ${ctx.tab} tab`;
             if (!promptVal && !screenshot) {
-              toast('Describe the bug or attach a screenshot first');
+              toast('Add a description or screenshot first');
               return;
             }
             if (!navigator.onLine) {
@@ -1070,12 +1087,12 @@
               let imgMd = '';
               if (screenshot) {
                 const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-                const path = `bug-reports/bug-${stamp}.jpg`;
+                const path = `${imgDir}/${imgPrefix}-${stamp}.jpg`;
                 const putRes = await fetch(`https://api.github.com/repos/${BUG_REPO}/contents/${path}`, {
                   method: 'PUT',
                   headers,
                   body: JSON.stringify({
-                    message: `Add bug report screenshot (${path})`,
+                    message: `Add ${activeMode} screenshot (${path})`,
                     content: screenshot.base64,
                   }),
                 });
@@ -1085,22 +1102,22 @@
                 }
                 const putJson = await putRes.json();
                 const rawUrl = (putJson.content && putJson.content.download_url) || `https://raw.githubusercontent.com/${BUG_REPO}/main/${path}`;
-                imgMd = `![Bug Screenshot](${rawUrl})\n\n_File path in repo:_ \`${path}\``;
+                imgMd = `![${itemNoun} Screenshot](${rawUrl})\n\n_File path in repo:_ \`${path}\``;
               }
 
-              const issueBody = formatBugBody(promptVal, ctx, imgMd);
+              const issueBody = formatBugBody(promptVal, ctx, imgMd, activeMode);
               const issueRes = await fetch(`https://api.github.com/repos/${BUG_REPO}/issues`, {
                 method: 'POST',
                 headers,
-                body: JSON.stringify({ title: titleVal, body: issueBody, labels: ['bug'] }),
+                body: JSON.stringify({ title: titleVal, body: issueBody, labels: [ghLabel] }),
               });
               if (!issueRes.ok) {
                 const errData = await issueRes.json().catch(() => ({}));
                 throw new Error(errData.message || `Issue creation failed (${issueRes.status})`);
               }
               const issue = await issueRes.json();
-              setStatus(`<strong>Bug #${issue.number} sent!</strong> Auto-fix is running on GitHub and will open a Pull Request shortly. <a href="${issue.html_url}" target="_blank" rel="noopener noreferrer" class="underline text-[var(--primary)] font-semibold">View Issue →</a>`);
-              toast(`Bug #${issue.number} sent!`);
+              setStatus(`<strong>${itemNoun} #${issue.number} sent!</strong> Auto-fix is running on GitHub and will include a Pull Request in your next digest. <a href="${issue.html_url}" target="_blank" rel="noopener noreferrer" class="underline text-[var(--primary)] font-semibold">View Issue →</a>`);
+              toast(`${itemNoun} #${issue.number} sent!`);
               titleEl.value = '';
               promptEl.value = '';
               removeImgBtn.click();
@@ -1108,7 +1125,7 @@
               setStatus(`<strong>Upload failed:</strong> ${escapeHtml(err.message || 'Check your token permissions')}`, true);
             } finally {
               apiBtn.disabled = false;
-              apiBtn.textContent = 'Send Bug Report';
+              apiBtn.textContent = submitBtnLabel;
             }
           };
         }
@@ -1117,7 +1134,7 @@
           b.onclick = () => {
             const idx = Number(b.dataset.loadDraft);
             const d = loadBugDrafts()[idx];
-            if (d) openBugDrawer(d);
+            if (d) openBugDrawer(d, d.mode || activeMode);
           };
         });
         body.querySelectorAll('[data-del-draft]').forEach((b) => {
@@ -1125,7 +1142,7 @@
             const list = loadBugDrafts();
             list.splice(Number(b.dataset.delDraft), 1);
             saveBugDrafts(list);
-            openBugDrawer({ title: titleEl.value, prompt: promptEl.value, screenshot });
+            openBugDrawer({ title: titleEl.value, prompt: promptEl.value, screenshot, mode: activeMode }, activeMode);
           };
         });
       });
@@ -1133,7 +1150,8 @@
 
     document.getElementById('btn-fx-drawer').onclick = openFxDrawer;
     document.getElementById('btn-phrases-drawer').onclick = openPhrasesDrawer;
-    document.getElementById('btn-bug-drawer').onclick = () => openBugDrawer();
+    document.getElementById('btn-bug-drawer').onclick = () => openBugDrawer(null, 'bug');
+    document.getElementById('btn-feature-drawer').onclick = () => openBugDrawer(null, 'feature');
     document.getElementById('btn-sos-drawer').onclick = openSosDrawer;
 
     function scorePlace(p) {

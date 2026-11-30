@@ -159,6 +159,10 @@ window.QUADERNO_HE = (() => {
     'EUR & Budget': 'אירו ותקציב',
     'Frasi IT': 'שיחון איטלקית',
     'File Bug': 'דווח תקלה',
+    'Request Feature': 'בקשת פיצ׳ר',
+    'Request a Feature': 'בקשת פיצ׳ר חדש',
+    'What feature or improvement would you like?': 'איזה פיצ׳ר או שיפור תרצו להוסיף?',
+    'Send Feature Request': 'שלח בקשת פיצ׳ר',
     'Install App': 'התקן אפליקציה',
     'SOS 112': 'חירום 112',
     '← Back to Home': 'חזרה לבית →',
@@ -394,6 +398,8 @@ window.QUADERNO_HE = (() => {
     'Search places, neighborhoods...': 'חיפוש אטרקציות, שכונות...',
     'Describe the bug or the fix you want...': 'תארו את התקלה או השינוי שתרצו...',
     'e.g. Bottom bar overlaps on phone': 'לדוגמה: כפתור חתוך בתפריט התחתון',
+    'Describe the new feature or idea you want added...': 'תארו את הפיצ׳ר או הרעיון שתרצו להוסיף...',
+    'e.g. Add shopping list or restaurant notes': 'לדוגמה: הוספת רשימת קניות או הערות למסעדות',
   };
 
   const REGEX_HE = [

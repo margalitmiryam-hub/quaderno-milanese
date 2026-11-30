@@ -22,18 +22,18 @@ jobs:
           OWNER: ${{ github.repository_owner }}
         run: |
           PRS=$(gh pr list --repo "$REPO" --state open --json number,title,url,createdAt,labels)
-          ISSUES=$(gh issue list --repo "$REPO" --label bug --state open --json number,title,url,createdAt)
+          ISSUES=$(gh issue list --repo "$REPO" --state open --json number,title,url,createdAt,labels --jq '[.[] | select((.labels | map(.name) | index("bug") != null) or (.labels | map(.name) | index("enhancement") != null))]')
 
           PR_COUNT=$(echo "$PRS" | jq 'length')
           ISSUE_COUNT=$(echo "$ISSUES" | jq 'length')
 
           if [ "$PR_COUNT" -eq 0 ] && [ "$ISSUE_COUNT" -eq 0 ]; then
-            echo "No open PRs or bug issues — skipping digest."
+            echo "No open PRs or issues — skipping digest."
             exit 0
           fi
 
           PR_LIST=$(echo "$PRS" | jq -r '.[] | "- **PR #\(.number):** [\(.title)](\(.url)) — reply `/lgtm` or approve to auto-rebase-merge"')
-          ISSUE_LIST=$(echo "$ISSUES" | jq -r '.[] | "- **Bug #\(.number):** [\(.title)](\(.url))"')
+          ISSUE_LIST=$(echo "$ISSUES" | jq -r '.[] | "- **Issue #\(.number):** [\(.title)](\(.url))"')
 
           NOW_UTC=$(date -u '+%Y-%m-%d %H:%M UTC')
           BODY=$(printf '👋 @%s — **Twice-Daily Quaderno Milanese Review Digest** (%s)\n\n### Ready for Review & Auto-Rebase-Merge (%s open PRs)\n%s\n\n### Open Bug Issues (%s)\n%s\n\n---\n**How to ship any fix in 1 tap:** Open any PR link above and comment **`/lgtm`** (or click **Approve**). GitHub Actions will immediately rebase it onto `main` (1 commit per fix) and deploy it to your phone!' \

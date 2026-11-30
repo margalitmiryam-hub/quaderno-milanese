@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   autofix:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.issue.labels.*.name, 'bug')
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.issue.labels.*.name, 'bug') || contains(github.event.issue.labels.*.name, 'enhancement')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
