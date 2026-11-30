@@ -22,14 +22,6 @@
     .tab-strip::-webkit-scrollbar { display: none; }
     .tab-strip { -ms-overflow-style: none; scrollbar-width: none; }
     html {
-      --font-display: 'Fredoka', ui-rounded, 'SF Pro Rounded', 'Nunito', system-ui, sans-serif;
-      --font-body: 'Plus Jakarta Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
-    }
-    html[data-font="serif"] {
-      --font-display: 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Georgia, serif;
-      --font-body: 'Segoe UI Variable Text', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
-    }
-    html[data-font="modern"] {
       --font-display: 'Inter', 'Segoe UI Variable Display', 'SF Pro Display', -apple-system, BlinkMacSystemFont, sans-serif;
       --font-body: 'Inter', 'Segoe UI Variable Text', -apple-system, BlinkMacSystemFont, sans-serif;
     }
@@ -124,10 +116,6 @@
 
           <!-- Quick Utility Actions -->
           <div class="flex flex-wrap items-center gap-2">
-            <button id="btn-font-toggle" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] transition cursor-pointer" title="Switch Font Style">
-              <span class="font-editorial font-bold">Aa</span>
-              <span id="font-toggle-label">Rounded</span>
-            </button>
             <button id="btn-theme-toggle" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] transition cursor-pointer" title="Toggle Light / Dark Mode">
               <span id="theme-toggle-icon" aria-hidden="true">🌙</span>
               <span id="theme-toggle-label">Dark</span>
@@ -1998,31 +1986,7 @@
       toast(next === 'dark' ? 'Warm Espresso Dark Mode' : 'Warm Ivory Light Mode');
     };
 
-    const FONT_KEY = 'quaderno_milanese_font_v1';
-    const FONT_MODES = [
-      ['rounded', 'Rounded'],
-      ['serif', 'Serif'],
-      ['modern', 'Modern'],
-    ];
-    function applyFont(mode) {
-      const valid = FONT_MODES.find(([k]) => k === mode) || FONT_MODES[0];
-      document.documentElement.setAttribute('data-font', valid[0]);
-      try { localStorage.setItem(FONT_KEY, valid[0]); } catch {}
-      const lbl = document.getElementById('font-toggle-label');
-      if (lbl) lbl.textContent = valid[1];
-    }
-    (() => {
-      let saved = 'rounded';
-      try { saved = localStorage.getItem(FONT_KEY) || 'rounded'; } catch {}
-      applyFont(saved);
-    })();
-    document.getElementById('btn-font-toggle').onclick = () => {
-      const cur = document.documentElement.getAttribute('data-font') || 'rounded';
-      const idx = FONT_MODES.findIndex(([k]) => k === cur);
-      const next = FONT_MODES[(idx + 1) % FONT_MODES.length];
-      applyFont(next[0]);
-      toast(`Font: ${next[1]}`);
-    };
+    document.documentElement.setAttribute('data-font', 'modern');
 
     render();
 
