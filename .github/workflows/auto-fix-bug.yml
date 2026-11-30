@@ -49,10 +49,14 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ISSUE_NUMBER: ${{ steps.issue.outputs.number }}
+          REPO_OWNER: ${{ github.repository_owner }}
         run: |
           ISSUE_TITLE="$(jq -r '.title' /tmp/issue.json)"
           STATUS=$(jq -r '.status' /tmp/autofix_result.json)
           SUMMARY=$(jq -r '.summary' /tmp/autofix_result.json)
+
+          gh label create "needs-review" --color "FBCA04" --description "Waiting for human or AI review before rebase-merge" --force >/dev/null 2>&1 || true
+          gh label create "lgtm" --color "0E8A16" --description "Approved — auto-rebase-merge into main" --force >/dev/null 2>&1 || true
 
           if [ "$STATUS" = "fixed" ] && [ -n "$(git status --porcelain)" ]; then
             BRANCH="autofix/issue-${ISSUE_NUMBER}-$(date +%s)"
@@ -60,16 +64,21 @@ jobs:
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git checkout -b "$BRANCH"
             git add index.html sw.js
-            git commit -m "Auto-fix #${ISSUE_NUMBER}: ${ISSUE_TITLE}"
+            git commit -m "Fix #${ISSUE_NUMBER}: ${ISSUE_TITLE}"
             git push origin "$BRANCH"
 
-            PR_URL=$(gh pr create \
-              --title "Auto-fix #${ISSUE_NUMBER}: ${ISSUE_TITLE}" \
-              --body "$(printf 'Automated fix generated for #%s.\n\n### Summary\n%s\n\nCloses #%s' "$ISSUE_NUMBER" "$SUMMARY" "$ISSUE_NUMBER")" \
-              --base main \
-              --head "$BRANCH")
+            DIFF_STAT=$(git diff --stat main..HEAD)
+            PR_BODY=$(printf 'Automated fix generated for #%s.\n\n### Summary\n%s\n\n### Changed Files\n```\n%s\n```\n\n### How to Merge (Rebase — 1 commit per fix)\n- Reply **`/lgtm`** in a comment (or directly to the GitHub email), **or**\n- Click **Approve** on this PR, **or**\n- Add the **`lgtm`** label.\n\nOnce approved, GitHub Actions will automatically rebase onto `main`, merge this commit, and redeploy your app.\n\nCloses #%s' "$ISSUE_NUMBER" "$SUMMARY" "$DIFF_STAT" "$ISSUE_NUMBER")
 
-            gh issue comment "$ISSUE_NUMBER" --body "$(printf '🤖 **Auto-fix PR ready!**\n\n%s\n\n👉 Review & merge here: %s' "$SUMMARY" "$PR_URL")"
+            PR_URL=$(gh pr create \
+              --title "Fix #${ISSUE_NUMBER}: ${ISSUE_TITLE}" \
+              --body "$PR_BODY" \
+              --base main \
+              --head "$BRANCH" \
+              --label "needs-review" \
+              --reviewer "$REPO_OWNER")
+
+            gh issue comment "$ISSUE_NUMBER" --body "$(printf '🤖 **Auto-fix PR ready for review!**\n\n%s\n\n👉 %s\n\nReply `/lgtm` on the PR (or approve it) to auto-rebase-merge into `main`.' "$SUMMARY" "$PR_URL")"
           else
             gh issue comment "$ISSUE_NUMBER" --body "$(printf '🤖 **Auto-fix status (`%s`)**\n\n%s' "$STATUS" "$SUMMARY")"
           fi

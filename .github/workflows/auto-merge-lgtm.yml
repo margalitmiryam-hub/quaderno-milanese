@@ -1,0 +1,81 @@
+name: Auto Rebase-Merge on LGTM
+
+on:
+  pull_request_review:
+    types: [submitted]
+  issue_comment:
+    types: [created]
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+jobs:
+  auto-rebase-merge:
+    if: |
+      (github.event_name == 'pull_request_review' && github.event.review.state == 'approved' && github.event.review.user.login == github.repository_owner) ||
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request && github.event.comment.user.login == github.repository_owner && (contains(github.event.comment.body, '/lgtm') || contains(github.event.comment.body, '/LGTM') || github.event.comment.body == 'lgtm' || github.event.comment.body == 'LGTM')) ||
+      (github.event_name == 'pull_request' && github.event.label.name == 'lgtm' && github.event.sender.login == github.repository_owner)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Resolve PR number
+        id: pr
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUM_REVIEW: ${{ github.event.pull_request.number }}
+          PR_NUM_COMMENT: ${{ github.event.issue.number }}
+        run: |
+          if [ "$EVENT_NAME" = "issue_comment" ]; then
+            echo "number=$PR_NUM_COMMENT" >> "$GITHUB_OUTPUT"
+          else
+            echo "number=$PR_NUM_REVIEW" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Rebase PR onto latest main and merge
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
+        run: |
+          PR_JSON=$(gh pr view "$PR_NUMBER" --json state,headRefName,baseRefName)
+          PR_STATE=$(echo "$PR_JSON" | jq -r '.state')
+          HEAD_REF=$(echo "$PR_JSON" | jq -r '.headRefName')
+          BASE_REF=$(echo "$PR_JSON" | jq -r '.baseRefName')
+
+          if [ "$PR_STATE" != "OPEN" ]; then
+            echo "PR #$PR_NUMBER is already $PR_STATE — skipping."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git fetch origin "$BASE_REF" "$HEAD_REF"
+          git checkout "$HEAD_REF"
+
+          # Rebase onto latest main so history stays clean (1 commit per fix)
+          if ! git rebase "origin/$BASE_REF"; then
+            git rebase --abort || true
+            gh pr comment "$PR_NUMBER" --body "⚠️ Could not auto-rebase cleanly onto \`$BASE_REF\` due to a merge conflict. Please resolve or ask your AI assistant to rebase PR #$PR_NUMBER."
+            exit 1
+          fi
+
+          # Validate JS syntax before merging
+          if [ -f sw.js ]; then
+            node --check sw.js
+          fi
+
+          git push --force-with-lease origin "$HEAD_REF"
+
+          # Merge using rebase strategy (1 commit per fix) and delete temporary branch
+          gh pr edit "$PR_NUMBER" --remove-label "needs-review" --add-label "lgtm" >/dev/null 2>&1 || true
+          gh pr merge "$PR_NUMBER" --rebase --delete-branch
+          gh pr comment "$PR_NUMBER" --body "✅ Reviewed & LGTM — rebased onto \`$BASE_REF\` and merged! GitHub Pages will update your app in ~1 minute."
